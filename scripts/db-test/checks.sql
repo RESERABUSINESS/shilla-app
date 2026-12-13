@@ -407,3 +407,43 @@ do $$ begin
   assert (select booking_status from public.sessions where id = '20000000-0000-0000-0000-000000000005') = 'none', 'session unbooked';
   assert (select count(*) from public.notifications where kind = 'booking_cancelled') = 1, 'owner hears about the cancellation';
 end $$;
+
+-- Waitlist: anyone can join, nobody can read the rows, re-joining keeps the place.
+reset role;
+set role anon;
+do $$
+declare r record; r2 record; r3 record;
+begin
+  select * into r from public.join_waitlist('سارة', 'sara@example.com', 'jeddah', 'f', array['padel','pottery']);
+  assert r.place = 1, 'first in line';
+  select * into r2 from public.join_waitlist('خالد', '0551234567', 'riyadh', 'm', array['padel'], r.code, 'venue');
+  assert r2.place = 2, 'second in line';
+  select * into r3 from public.join_waitlist('سارة', 'SARA@example.com ', 'jeddah', 'f', array['reading']);
+  assert r3.place = 1 and r3.code = r.code, 're-joining keeps the place';
+  assert (public.waitlist_stats() ->> 'total')::int = 2, 'stats total';
+  assert (public.waitlist_stats() -> 'hobbies' ->> 'padel')::int = 2, 'stats per hobby';
+  assert (public.waitlist_stats() -> 'hobbies' ->> 'reading') is null, 're-joining did not change the details';
+  begin
+    perform public.join_waitlist('x y', 'not-a-contact', 'jeddah', 'f', '{}');
+    raise exception 'SHOULD FAIL: bad contact accepted';
+  exception when others then if sqlerrm like 'SHOULD FAIL%' then raise; end if;
+  end;
+  begin
+    perform count(*) from public.waitlist;
+    raise exception 'SHOULD FAIL: anon read the waitlist';
+  exception when others then if sqlerrm like 'SHOULD FAIL%' then raise; end if;
+  end;
+  begin
+    insert into public.waitlist (name, contact, city, gender) values ('مهاجم', 'x@y.zz', 'jeddah', 'm');
+    raise exception 'SHOULD FAIL: anon inserted directly';
+  exception when others then if sqlerrm like 'SHOULD FAIL%' then raise; end if;
+  end;
+end $$;
+reset role;
+set role authenticated;
+do $$ begin
+  perform count(*) from public.waitlist;
+  raise exception 'SHOULD FAIL: a signed-in user read the waitlist';
+exception when others then if sqlerrm like 'SHOULD FAIL%' then raise; end if;
+end $$;
+reset role;
