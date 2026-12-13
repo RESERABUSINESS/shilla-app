@@ -222,7 +222,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-bet
         <fieldset><legend>مدينتك</legend><div class="chips" id="cities"></div></fieldset>
         <fieldset><legend>أنا <span class="hint">(عشان ندخلك عالمك. ما يتغير بعدين)</span></legend>
           <div class="chips"><button type="button" class="chip" data-g="f" aria-pressed="false">بنت</button><button type="button" class="chip" data-g="m" aria-pressed="false">ولد</button></div></fieldset>
-        <fieldset><legend>هواياتك <span class="hint" id="hcount">(اختر من فوق أو من هنا)</span></legend><div class="chips" id="mine"></div></fieldset>
+        <fieldset><legend>هواياتك <span class="hint" id="hcount">(اختر كل اللي تحبه)</span></legend><div class="chips" id="mine"></div></fieldset>
         <label class="check"><input type="checkbox" id="venue"> أنا صاحب مكان (ملعب، استوديو، مقهى...)</label>
         <p class="hint" style="margin:0">بتسجيلك توافق إننا نتواصل معك بخصوص إطلاق صحبة بس. ما نشارك بياناتك مع أحد.</p>
         <p class="err" id="err" role="alert"></p>
@@ -264,7 +264,7 @@ const CITIES=[['riyadh','الرياض'],['jeddah','جدة'],['makkah','مكة'],
 const ar=n=>Number(n).toLocaleString('ar-SA');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
-const state={hobbies:new Set(['padel','coffee']),city:null,gender:null,last:'padel'};
+const state={hobbies:new Set(),city:null,gender:null,last:'padel'};
 let stats={total:0,hobbies:{}};
 try{const s=JSON.parse(localStorage.getItem('sohba-wl')||'null');if(s&&s.place)showDone(s.place,s.code)}catch(e){}
 
@@ -274,8 +274,8 @@ function chip(h){const n=stats.hobbies[h[0]];return `<button type="button" class
 function render(){
   $('cats').innerHTML=Object.keys(CATS).map(c=>`<div class="cat"><h3>${CATS[c]}</h3><div class="chips">${H.filter(h=>h[1]==c).map(chip).join('')}</div></div>`).join('');
   const mine=H.filter(h=>state.hobbies.has(h[0]));
-  $('mine').innerHTML=mine.length?mine.map(chip).join(''):'<span class="hint">ما اخترت شي للحين. اختر من قسم «إيش تحب تسوي؟»</span>';
-  $('hcount').textContent=mine.length?`(${ar(mine.length)})`:'(اختر من فوق أو من هنا)';
+  $('mine').innerHTML=H.map(chip).join('');
+  $('hcount').textContent=mine.length?`(اخترت ${ar(mine.length)} من ${ar(H.length)})`:'(اختر كل اللي تحبه)';
   const h=H.find(x=>x[0]==state.last)||mine[0]||H[0];const i=H.indexOf(h);
   const size=h[3]||8, taken=Math.max(1,Math.round(size*.6));
   const seats=Array.from({length:Math.min(size,8)},(_,k)=>`<i class="${k<Math.min(taken,8)?'':'free'}"></i>`).join('');
@@ -317,6 +317,7 @@ $('form').addEventListener('submit',async e=>{e.preventDefault();const err=$('er
   if(!okContact)return err.textContent='اكتب إيميل صحيح أو رقم جوال سعودي يبدأ بـ 05.';
   if(!state.city)return err.textContent='اختر مدينتك.';
   if(!state.gender)return err.textContent='اختر «بنت» أو «ولد».';
+  if(!state.hobbies.size)return err.textContent='اختر هواية وحدة على الأقل.';
   const btn=$('send');btn.disabled=true;btn.textContent='لحظة...';
   try{const r=await rpc('join_waitlist',{p_name:name,p_contact:contact,p_city:state.city,p_gender:state.gender,p_hobbies:[...state.hobbies],p_ref:/^[0-9a-f-]{36}$/.test(ref||'')?ref:null,p_kind:$('venue').checked?'venue':'member'});
     const row=Array.isArray(r)?r[0]:r;showDone(row.place,row.code);
